@@ -75,7 +75,7 @@
 
   .gauge-wrap{margin:10px auto 0;max-width:480px}
   svg{width:100%;height:auto;display:block}
-  #needle{transition:transform .18s ease-out;transform-origin:200px 168px}
+  #needle{transition:transform .10s ease-out;transform-origin:200px 168px}
   .gauge-labels{
     display:flex;justify-content:space-between;max-width:480px;margin:-6px auto 0;
     font-size:13px;font-weight:600;color:var(--muted);padding:0 6px;
@@ -394,12 +394,13 @@
     for (i = 0; i < size; i++) rms += buf[i] * buf[i];
     rms = Math.sqrt(rms / size);
     if (rms < 0.0015) return { freq: -1, rms: rms };
-    /* Turunkan sample rate separuh: jendela waktu tetap panjang untuk
-       senar bass E1 41 Hz, hitungan YIN jauh lebih ringan. */
+    /* Turunkan sample rate 4x: jendela waktu tetap panjang untuk senar
+       bass E1 41 Hz, hitungan YIN ~16x lebih ringan, respon cepat. */
     if (sampleRate > 30000){
-      var half = new Float32Array(Math.floor(size / 2));
-      for (i = 0; i < half.length; i++) half[i] = (buf[2 * i] + buf[2 * i + 1]) / 2;
-      buf = half; size = half.length; sampleRate = sampleRate / 2;
+      var quarter = new Float32Array(Math.floor(size / 4));
+      for (i = 0; i < quarter.length; i++)
+        quarter[i] = (buf[4*i] + buf[4*i+1] + buf[4*i+2] + buf[4*i+3]) / 4;
+      buf = quarter; size = quarter.length; sampleRate = sampleRate / 4;
     }
 
     var maxTau = Math.min(Math.floor(sampleRate / 30), Math.floor(size / 2));
@@ -496,7 +497,7 @@
     rafId = requestAnimationFrame(loop);
     if (!analyser) return;
     var now = performance.now();
-    if (now - lastAnalysisAt < 50) return; /* analisis maks ~12x/detik */
+    if (now - lastAnalysisAt < 33) return; /* analisis maks ~12x/detik */
     lastAnalysisAt = now;
     var buf = new Float32Array(analyser.fftSize);
     analyser.getFloatTimeDomainData(buf);
@@ -519,7 +520,7 @@
       } else if (Math.abs(midi - smoothedMidi) < 0.6){
         /* dekat nada sekarang: haluskan pelan-pelan, jarum tidak liar */
         pendingMidi = null; pendingCount = 0;
-        smoothedMidi += (midi - smoothedMidi) * 0.22;
+        smoothedMidi += (midi - smoothedMidi) * 0.35;
         render(midiToFreq(smoothedMidi));
       } else {
         /* lompatan jauh (sering salah oktaf / bunyi lain):
@@ -528,7 +529,7 @@
           pendingCount++;
           pendingMidi = pendingMidi + (midi - pendingMidi) * 0.4;
         } else { pendingMidi = midi; pendingCount = 1; }
-        if (pendingCount >= 4){
+        if (pendingCount >= 3){
           smoothedMidi = pendingMidi;
           pendingMidi = null; pendingCount = 0;
           render(midiToFreq(smoothedMidi));
