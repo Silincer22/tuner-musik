@@ -75,7 +75,7 @@
 
   .gauge-wrap{margin:10px auto 0;max-width:480px}
   svg{width:100%;height:auto;display:block}
-  #needle{transition:transform .12s ease-out;transform-origin:200px 168px}
+  #needle{transition:transform .28s ease-out;transform-origin:200px 168px}
   .gauge-labels{
     display:flex;justify-content:space-between;max-width:480px;margin:-6px auto 0;
     font-size:13px;font-weight:600;color:var(--muted);padding:0 6px;
@@ -255,6 +255,7 @@
   var toneOsc = null, toneGain = null, toneBtn = null;
   var recentFreqs = [];
   var lastHeardAt = 0, displayed = null;
+  var smoothedMidi = null, pendingMidi = null, pendingCount = 0, lastAnalysisAt = 0;
 
   var $ = function(id){ return document.getElementById(id); };
   var noteRow=$("noteRow"), noteName=$("noteName"), noteOctave=$("noteOctave"),
@@ -415,11 +416,11 @@
     /* Ambil puncak pertama yang cukup kuat, bukan yang terbesar,
        supaya tidak salah oktaf ke nada lebih rendah. */
     for (var lag2 = minLag + 1; lag2 < maxLag; lag2++){
-      if (corr[lag2] > 0.55 && corr[lag2] >= corr[lag2 - 1] && corr[lag2] >= corr[lag2 + 1]){
+      if (corr[lag2] > 0.72 && corr[lag2] >= corr[lag2 - 1] && corr[lag2] >= corr[lag2 + 1]){
         bestLag = lag2; bestCorr = corr[lag2]; break;
       }
     }
-    if (bestLag <= 0 || bestCorr < 0.45) return { freq: -1, rms: rms };
+    if (bestLag <= 0 || bestCorr < 0.62) return { freq: -1, rms: rms };
 
     var shift = 0;
     if (bestLag > minLag && bestLag < maxLag){
@@ -447,6 +448,7 @@
     centsVal.textContent = "— sen";
     needle.style.transform = "rotate(0deg)";
     displayed = null;
+    smoothedMidi = null; pendingMidi = null; pendingCount = 0;
   }
 
   function render(freq){
@@ -482,20 +484,47 @@
   function loop(){
     rafId = requestAnimationFrame(loop);
     if (!analyser) return;
+    var now = performance.now();
+    if (now - lastAnalysisAt < 80) return; /* analisis maks ~12x/detik */
+    lastAnalysisAt = now;
     var buf = new Float32Array(analyser.fftSize);
     analyser.getFloatTimeDomainData(buf);
     var res = autoCorrelate(buf, audioCtx.sampleRate);
     signalBar.style.width = Math.min(100, res.rms * 900) + "%";
 
     if (res.freq > 0){
-      lastHeardAt = performance.now();
-      recentFreqs.push(res.freq);
-      if (recentFreqs.length > 5) recentFreqs.shift();
-      // reject wild jumps (octave errors) unless they persist
-      render(median(recentFreqs));
+      lastHeardAt = now;
+      var midi = freqToMidiFloat(res.freq);
+      if (smoothedMidi === null){
+        /* nada pertama harus muncul 3x berturut-turut yang mirip */
+        if (pendingMidi !== null && Math.abs(midi - pendingMidi) < 0.35){
+          pendingCount++;
+          pendingMidi = pendingMidi + (midi - pendingMidi) * 0.4;
+        } else { pendingMidi = midi; pendingCount = 1; }
+        if (pendingCount >= 3){
+          smoothedMidi = pendingMidi;
+          render(midiToFreq(smoothedMidi));
+        }
+      } else if (Math.abs(midi - smoothedMidi) < 0.6){
+        /* dekat nada sekarang: haluskan pelan-pelan, jarum tidak liar */
+        pendingMidi = null; pendingCount = 0;
+        smoothedMidi += (midi - smoothedMidi) * 0.16;
+        render(midiToFreq(smoothedMidi));
+      } else {
+        /* lompatan jauh (sering salah oktaf / bunyi lain):
+           hanya diterima kalau berulang 5x berturut-turut mirip */
+        if (pendingMidi !== null && Math.abs(midi - pendingMidi) < 0.35){
+          pendingCount++;
+          pendingMidi = pendingMidi + (midi - pendingMidi) * 0.4;
+        } else { pendingMidi = midi; pendingCount = 1; }
+        if (pendingCount >= 5){
+          smoothedMidi = pendingMidi;
+          pendingMidi = null; pendingCount = 0;
+          render(midiToFreq(smoothedMidi));
+        }
+      }
     } else {
-      recentFreqs.length = 0;
-      if (displayed !== null && performance.now() - lastHeardAt > 900){
+      if (displayed !== null && now - lastHeardAt > 1400){
         showIdle("Petik senar atau nyanyikan nada…");
       }
     }
