@@ -75,7 +75,7 @@
 
   .gauge-wrap{margin:10px auto 0;max-width:480px}
   svg{width:100%;height:auto;display:block}
-  #needle{transition:transform .28s ease-out;transform-origin:200px 168px}
+  #needle{transition:transform .18s ease-out;transform-origin:200px 168px}
   .gauge-labels{
     display:flex;justify-content:space-between;max-width:480px;margin:-6px auto 0;
     font-size:13px;font-weight:600;color:var(--muted);padding:0 6px;
@@ -388,47 +388,51 @@
 
   /* ---------- pitch detection (autocorrelation) ---------- */
   function autoCorrelate(buf, sampleRate){
-    var size = buf.length, rms = 0, i;
+    /* Algoritme YIN: jauh lebih tahan harmonik senar gitar daripada
+       autokorelasi biasa, yang sering melompat ke nada harmonik. */
+    var size = buf.length, rms = 0, i, tau;
     for (i = 0; i < size; i++) rms += buf[i] * buf[i];
     rms = Math.sqrt(rms / size);
-    /* Ambang sangat rendah: petikan senar dari jarak HP bisa sangat pelan.
-       Versi lama 0.012 membuat jarum diam total di iPhone. */
     if (rms < 0.0025) return { freq: -1, rms: rms };
 
-    /* Autokorelasi ternormalisasi, hanya jeda untuk 55-1200 Hz.
-       Jauh lebih ringan dari versi lama (semua jeda) dan lebih peka. */
-    var minLag = Math.floor(sampleRate / 1200);
-    var maxLag = Math.min(Math.ceil(sampleRate / 55), size - 2);
-    var bestLag = -1, bestCorr = 0;
-    var corr = new Float32Array(maxLag + 2);
-    for (var lag = minLag; lag <= maxLag; lag++){
-      var sum = 0, e1 = 0, e2 = 0;
-      var limit = size - lag;
+    var maxTau = Math.min(Math.floor(sampleRate / 55), Math.floor(size / 2));
+    var minTau = Math.floor(sampleRate / 1200);
+    var yin = new Float32Array(maxTau + 1);
+    var runningSum = 0;
+    yin[0] = 1;
+    for (tau = 1; tau <= maxTau; tau++){
+      var sum = 0;
+      var limit = size - tau;
       for (i = 0; i < limit; i++){
-        sum += buf[i] * buf[i + lag];
-        e1 += buf[i] * buf[i];
-        e2 += buf[i + lag] * buf[i + lag];
+        var d = buf[i] - buf[i + tau];
+        sum += d * d;
       }
-      var c = (e1 > 0 && e2 > 0) ? sum / Math.sqrt(e1 * e2) : 0;
-      corr[lag] = c;
-      if (c > bestCorr){ bestCorr = c; bestLag = lag; }
+      runningSum += sum;
+      yin[tau] = runningSum > 0 ? sum * tau / runningSum : 1;
     }
-    /* Ambil puncak pertama yang cukup kuat, bukan yang terbesar,
-       supaya tidak salah oktaf ke nada lebih rendah. */
-    for (var lag2 = minLag + 1; lag2 < maxLag; lag2++){
-      if (corr[lag2] > 0.72 && corr[lag2] >= corr[lag2 - 1] && corr[lag2] >= corr[lag2 + 1]){
-        bestLag = lag2; bestCorr = corr[lag2]; break;
+    /* cari celah pertama di bawah ambang, lalu turun ke titik terendahnya */
+    var threshold = 0.12, bestTau = -1;
+    for (tau = minTau; tau <= maxTau; tau++){
+      if (yin[tau] < threshold){
+        while (tau + 1 <= maxTau && yin[tau + 1] < yin[tau]) tau++;
+        bestTau = tau;
+        break;
       }
     }
-    if (bestLag <= 0 || bestCorr < 0.62) return { freq: -1, rms: rms };
-
+    if (bestTau < 0){
+      var bestVal = 1;
+      for (tau = minTau; tau <= maxTau; tau++){
+        if (yin[tau] < bestVal){ bestVal = yin[tau]; bestTau = tau; }
+      }
+      if (bestVal > 0.25) return { freq: -1, rms: rms };
+    }
     var shift = 0;
-    if (bestLag > minLag && bestLag < maxLag){
-      var a = corr[bestLag - 1], b = corr[bestLag], c2 = corr[bestLag + 1];
-      var denom = a - 2 * b + c2;
-      if (denom !== 0) shift = 0.5 * (a - c2) / denom;
+    if (bestTau > 1 && bestTau < maxTau){
+      var a = yin[bestTau - 1], b = yin[bestTau], c = yin[bestTau + 1];
+      var denom = a - 2 * b + c;
+      if (denom !== 0) shift = 0.5 * (a - c) / denom;
     }
-    var freq = sampleRate / (bestLag + shift);
+    var freq = sampleRate / (bestTau + shift);
     if (freq < 50 || freq > 1600) return { freq: -1, rms: rms };
     return { freq: freq, rms: rms };
   }
@@ -485,7 +489,7 @@
     rafId = requestAnimationFrame(loop);
     if (!analyser) return;
     var now = performance.now();
-    if (now - lastAnalysisAt < 80) return; /* analisis maks ~12x/detik */
+    if (now - lastAnalysisAt < 50) return; /* analisis maks ~12x/detik */
     lastAnalysisAt = now;
     var buf = new Float32Array(analyser.fftSize);
     analyser.getFloatTimeDomainData(buf);
@@ -501,14 +505,14 @@
           pendingCount++;
           pendingMidi = pendingMidi + (midi - pendingMidi) * 0.4;
         } else { pendingMidi = midi; pendingCount = 1; }
-        if (pendingCount >= 3){
+        if (pendingCount >= 2){
           smoothedMidi = pendingMidi;
           render(midiToFreq(smoothedMidi));
         }
       } else if (Math.abs(midi - smoothedMidi) < 0.6){
         /* dekat nada sekarang: haluskan pelan-pelan, jarum tidak liar */
         pendingMidi = null; pendingCount = 0;
-        smoothedMidi += (midi - smoothedMidi) * 0.16;
+        smoothedMidi += (midi - smoothedMidi) * 0.22;
         render(midiToFreq(smoothedMidi));
       } else {
         /* lompatan jauh (sering salah oktaf / bunyi lain):
@@ -517,7 +521,7 @@
           pendingCount++;
           pendingMidi = pendingMidi + (midi - pendingMidi) * 0.4;
         } else { pendingMidi = midi; pendingCount = 1; }
-        if (pendingCount >= 5){
+        if (pendingCount >= 4){
           smoothedMidi = pendingMidi;
           pendingMidi = null; pendingCount = 0;
           render(midiToFreq(smoothedMidi));
@@ -666,9 +670,9 @@
       if (ctx.state === "suspended") ctx.resume();
       var source = ctx.createMediaStreamSource(stream);
       var boost = ctx.createGain();
-      boost.gain.value = 4;
+      boost.gain.value = 1.5;
       analyser = ctx.createAnalyser();
-      analyser.fftSize = 4096;
+      analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0;
       source.connect(boost);
       boost.connect(analyser);
