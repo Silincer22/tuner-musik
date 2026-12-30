@@ -210,7 +210,7 @@
     box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
     padding:22px 18px 20px;text-align:center;
   }
-  .bpm-num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:800;font-size:clamp(64px,18vw,92px);line-height:1;
+  .bpm-num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:800;font-size:clamp(64px,18vw,92px);line-height:1;width:2.4em;text-align:center;background:transparent;border:none;outline:none;-moz-appearance:textfield;appearance:textfield;
     background:linear-gradient(180deg,#fff,#b9ccff);-webkit-background-clip:text;background-clip:text;color:transparent}
   .bpm-label{color:var(--muted);font-weight:700;letter-spacing:.22em;font-size:13px;margin-top:2px}
   .beat-dots{display:flex;justify-content:center;gap:12px;margin:18px 0 6px;min-height:22px}
@@ -241,6 +241,8 @@
   @media (orientation:landscape) and (max-height:520px){
     #noteName{font-size:64px}.panel{padding:12px}.gauge-wrap{max-width:340px}
   }
+  .bpm-num::-webkit-outer-spin-button,.bpm-num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .bpm-num:focus{border-bottom:3px solid #22e58a}
 </style>
 </head>
 <body>
@@ -322,7 +324,7 @@
     <div class="metro">
       <div class="bpm-row">
         <button id="bpmDown" aria-label="Tempo turun">−</button>
-        <div><div class="bpm-num" id="bpmNum">90</div><div class="bpm-label">BPM</div></div>
+        <div><input class="bpm-num" id="bpmNum" type="number" inputmode="numeric" min="40" max="208" value="90" aria-label="Ketik tempo BPM"><div class="bpm-label">BPM</div></div>
         <button id="bpmUp" aria-label="Tempo naik">+</button>
       </div>
       <div class="beat-dots" id="beatDots"></div>
@@ -928,7 +930,7 @@
   }
   function setBpm(v){
     bpm = Math.max(40, Math.min(208, Math.round(v)));
-    bpmNum.textContent = bpm;
+    if (document.activeElement !== bpmNum) bpmNum.value = bpm;
     bpmSlider.value = bpm;
     saveSettings();
   }
@@ -998,6 +1000,11 @@
   }
   metroBtn.addEventListener("click", function(){ metroOn ? stopMetro() : startMetro(); });
   bpmSlider.addEventListener("input", function(){ setBpm(Number(bpmSlider.value)); });
+  bpmNum.addEventListener("change", function(){ setBpm(Number(bpmNum.value) || 90); bpmNum.value = bpm; });
+  bpmNum.addEventListener("keydown", function(ev){
+    if (ev.key === "Enter"){ setBpm(Number(bpmNum.value) || 90); bpmNum.value = bpm; bpmNum.blur(); }
+  });
+  bpmNum.addEventListener("focus", function(){ bpmNum.select(); });
   $("bpmDown").addEventListener("click", function(){ setBpm(bpm - 1); });
   $("bpmUp").addEventListener("click", function(){ setBpm(bpm + 1); });
   $("beatsRow").addEventListener("click", function(ev){
