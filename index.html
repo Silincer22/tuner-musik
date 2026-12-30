@@ -202,6 +202,33 @@
   .chip-btn.active{border-color:var(--accent);background:rgba(34,229,138,.16)}
   .step{background:linear-gradient(170deg,rgba(38,54,92,.45),rgba(13,20,38,.9));border-color:rgba(125,165,255,.22)}
   .need{background:rgba(255,255,255,.05);border-color:rgba(125,165,255,.25)}
+
+  /* ---------- metronome ---------- */
+  .metro{
+    background:linear-gradient(165deg,rgba(38,54,92,.55),rgba(13,20,38,.92) 55%);
+    border:1px solid rgba(125,165,255,.28);border-radius:28px;
+    box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
+    padding:22px 18px 20px;text-align:center;
+  }
+  .bpm-num{font-family:"JetBrains Mono",monospace;font-weight:800;font-size:clamp(64px,18vw,92px);line-height:1;
+    background:linear-gradient(180deg,#fff,#b9ccff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .bpm-label{color:var(--muted);font-weight:700;letter-spacing:.22em;font-size:13px;margin-top:2px}
+  .beat-dots{display:flex;justify-content:center;gap:12px;margin:18px 0 6px;min-height:22px}
+  .beat-dot{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.10);border:1px solid rgba(125,165,255,.35);transition:all .07s}
+  .beat-dot.on{background:#38bdf8;box-shadow:0 0 20px rgba(56,189,248,.85);transform:scale(1.18)}
+  .beat-dot.on.accent{background:#22e58a;box-shadow:0 0 24px rgba(34,229,138,.9)}
+  .metro input[type=range]{width:100%;max-width:480px;margin:16px auto 4px;display:block;accent-color:#22e58a;height:36px}
+  .bpm-row{display:flex;align-items:center;justify-content:center;gap:14px}
+  .bpm-row button{width:52px;height:52px;border-radius:50%;border:1px solid rgba(125,165,255,.35);
+    background:rgba(255,255,255,.06);color:var(--ink);font-size:26px;line-height:1}
+  .metro-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  #metroBtn{border:none;border-radius:16px;padding:15px 34px;font-size:18px;font-weight:700;
+    background:linear-gradient(90deg,#22e58a,#2dd4bf 55%,#38bdf8);color:#04140b;
+    box-shadow:0 12px 32px rgba(34,229,138,.35)}
+  #metroBtn.stop{background:rgba(255,255,255,.06);color:var(--ink);border:1.5px solid var(--line);box-shadow:none}
+  #tapBtn{border:1.5px solid rgba(125,165,255,.4);background:rgba(255,255,255,.05);color:var(--ink);
+    border-radius:16px;padding:15px 26px;font-size:17px;font-weight:700}
+  .beats-row{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -259,6 +286,30 @@
     <div class="row-btns">
       <button class="chip-btn active" id="chromaticBtn">Mode kromatik (bebas)</button>
       <button class="chip-btn" id="stopToneBtn">■ Hentikan nada acuan</button>
+    </div>
+  </section>
+
+  <section id="metronomeSection">
+    <h2>Metronome</h2>
+    <p class="sub">Ketukan pertama tiap birama berbunyi lebih tinggi dan menyala hijau. Geser tempo, ketuk tombol TAP mengikuti lagu, atau pilih jumlah ketukan per birama.</p>
+    <div class="metro">
+      <div class="bpm-row">
+        <button id="bpmDown" aria-label="Tempo turun">−</button>
+        <div><div class="bpm-num" id="bpmNum">90</div><div class="bpm-label">BPM</div></div>
+        <button id="bpmUp" aria-label="Tempo naik">+</button>
+      </div>
+      <div class="beat-dots" id="beatDots"></div>
+      <input type="range" id="bpmSlider" min="40" max="208" value="90" aria-label="Tempo BPM">
+      <div class="beats-row" id="beatsRow">
+        <button class="chip-btn" data-beats="2">2/4</button>
+        <button class="chip-btn" data-beats="3">3/4</button>
+        <button class="chip-btn active" data-beats="4">4/4</button>
+        <button class="chip-btn" data-beats="6">6/8</button>
+      </div>
+      <div class="metro-btns">
+        <button id="metroBtn">▶ Mulai metronome</button>
+        <button id="tapBtn">TAP tempo</button>
+      </div>
     </div>
   </section>
 
@@ -765,8 +816,96 @@
     if (micStream) stopMic(); else startMic();
   });
 
+
+  /* ---------- metronome ---------- */
+  var bpm = 90, beatsPerBar = 4, metroOn = false, metroTimer = null;
+  var nextBeatTime = 0, currentBeat = 0, tapTimes = [];
+  var bpmNum = $("bpmNum"), bpmSlider = $("bpmSlider"), beatDots = $("beatDots"), metroBtn = $("metroBtn");
+  function drawDots(){
+    beatDots.innerHTML = "";
+    for (var i = 0; i < beatsPerBar; i++){
+      var d = document.createElement("span");
+      d.className = "beat-dot";
+      beatDots.appendChild(d);
+    }
+  }
+  function setBpm(v){
+    bpm = Math.max(40, Math.min(208, Math.round(v)));
+    bpmNum.textContent = bpm;
+    bpmSlider.value = bpm;
+  }
+  function clickAt(time, accent, beatIndex){
+    var ctx = audioCtx;
+    var osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = accent ? 1568 : 1046;
+    g.gain.setValueAtTime(accent ? 0.5 : 0.32, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.07);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(time); osc.stop(time + 0.08);
+    var delay = Math.max(0, (time - ctx.currentTime) * 1000);
+    setTimeout(function(){
+      if (!metroOn) return;
+      var dots = beatDots.children;
+      for (var i = 0; i < dots.length; i++) dots[i].className = "beat-dot";
+      if (dots[beatIndex]) dots[beatIndex].className = "beat-dot on" + (accent ? " accent" : "");
+    }, delay);
+  }
+  function scheduler(){
+    while (nextBeatTime < audioCtx.currentTime + 0.12){
+      clickAt(nextBeatTime, currentBeat === 0, currentBeat);
+      nextBeatTime += 60 / bpm;
+      currentBeat = (currentBeat + 1) % beatsPerBar;
+    }
+  }
+  function startMetro(){
+    var ctx = ensureCtx();
+    if (!ctx) return;
+    if (ctx.state === "suspended") ctx.resume();
+    metroOn = true; currentBeat = 0;
+    nextBeatTime = ctx.currentTime + 0.06;
+    scheduler();
+    metroTimer = setInterval(scheduler, 25);
+    metroBtn.textContent = "■ Berhenti";
+    metroBtn.classList.add("stop");
+  }
+  function stopMetro(){
+    metroOn = false;
+    if (metroTimer) clearInterval(metroTimer);
+    metroTimer = null;
+    var dots = beatDots.children;
+    for (var i = 0; i < dots.length; i++) dots[i].className = "beat-dot";
+    metroBtn.textContent = "▶ Mulai metronome";
+    metroBtn.classList.remove("stop");
+  }
+  metroBtn.addEventListener("click", function(){ metroOn ? stopMetro() : startMetro(); });
+  bpmSlider.addEventListener("input", function(){ setBpm(Number(bpmSlider.value)); });
+  $("bpmDown").addEventListener("click", function(){ setBpm(bpm - 1); });
+  $("bpmUp").addEventListener("click", function(){ setBpm(bpm + 1); });
+  $("beatsRow").addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest("[data-beats]") : null;
+    if (!b) return;
+    beatsPerBar = Number(b.getAttribute("data-beats"));
+    var btns = $("beatsRow").children;
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("active", btns[i] === b);
+    currentBeat = 0;
+    drawDots();
+  });
+  $("tapBtn").addEventListener("click", function(){
+    var now = performance.now();
+    tapTimes = tapTimes.filter(function(t){ return now - t < 2500; });
+    tapTimes.push(now);
+    if (tapTimes.length >= 2){
+      var gaps = [];
+      for (var i = 1; i < tapTimes.length; i++) gaps.push(tapTimes[i] - tapTimes[i - 1]);
+      var avg = gaps.reduce(function(a, b){ return a + b; }, 0) / gaps.length;
+      setBpm(60000 / avg);
+    }
+  });
+  drawDots(); setBpm(90);
+
   document.addEventListener("visibilitychange", function(){
-    if (document.hidden) stopTone();
+    if (document.hidden){ stopTone(); if (metroOn) stopMetro(); }
   });
 })();
 </script>
