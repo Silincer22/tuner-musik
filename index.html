@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Tuner Musik</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#e9edea; --panel:#f7f9f7; --panel2:#eef2ee; --ink:#16201a; --muted:#5c6b61;
+    --line:#cfd8d0; --accent:#1d8a4e; --accent-ink:#ffffff; --amber:#c26a00; --blue:#2563eb;
+    --gauge:#dfe7df; --tick:#9db3a4; --shadow:0 18px 40px rgba(20,40,28,.14);
+    color-scheme:light dark;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0c120e; --panel:#151e17; --panel2:#1a251d; --ink:#e8f2e9; --muted:#9db3a4;
+      --line:#2a3a2e; --accent:#3ecf72; --accent-ink:#07130b; --amber:#ffb04d; --blue:#7aa8ff;
+      --gauge:#1d2a20; --tick:#4d6654; --shadow:0 18px 40px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Barlow",system-ui,-apple-system,sans-serif;
+    padding:20px 16px calc(28px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+    -webkit-tap-highlight-color:transparent;
+  }
+  main{max-width:620px;margin:0 auto}
+  button{font-family:inherit;cursor:pointer;min-height:44px}
+  button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+  .status{
+    display:flex;align-items:center;gap:10px;justify-content:space-between;
+    margin-bottom:14px;flex-wrap:wrap;
+  }
+  .status .dot-wrap{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px}
+  .dot{width:11px;height:11px;border-radius:50%;background:var(--muted);flex:none}
+  .dot.live{background:var(--accent);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 22%,transparent);animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--accent) 8%,transparent)}}
+  @media (prefers-reduced-motion: reduce){.dot.live{animation:none}}
+  .a4{display:flex;align-items:center;gap:6px;font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--muted)}
+  .a4 button{
+    width:36px;height:36px;min-height:36px;border-radius:10px;border:1px solid var(--line);
+    background:var(--panel);color:var(--ink);font-size:18px;line-height:1;padding:0;
+  }
+  .a4 b{color:var(--ink);min-width:74px;text-align:center}
+
+  .panel{
+    background:var(--panel);border:1px solid var(--line);border-radius:28px;
+    box-shadow:var(--shadow);padding:22px 18px 20px;text-align:center;
+  }
+  .target-line{font-size:14px;color:var(--muted);min-height:20px}
+  .target-line b{color:var(--ink)}
+  .note-row{display:flex;align-items:baseline;justify-content:center;gap:4px;margin-top:2px}
+  #noteName{
+    font-family:"JetBrains Mono",monospace;font-weight:800;
+    font-size:clamp(84px,26vw,132px);line-height:1;letter-spacing:-.03em;
+    transition:color .18s;
+  }
+  #noteOctave{font-family:"JetBrains Mono",monospace;font-size:30px;font-weight:700;color:var(--muted)}
+  .note-row.idle #noteName{color:var(--muted);font-size:clamp(56px,16vw,84px);font-weight:500;padding:18px 0}
+  .note-row.intune #noteName{color:var(--accent)}
+  .verdict{font-size:19px;font-weight:700;min-height:26px;margin-top:2px}
+  .verdict.flat{color:var(--blue)} .verdict.sharp{color:var(--amber)} .verdict.intune{color:var(--accent)}
+  .readout{
+    display:flex;justify-content:center;gap:26px;margin-top:6px;
+    font-family:"JetBrains Mono",monospace;font-size:15px;color:var(--muted);flex-wrap:wrap;
+  }
+  .readout b{color:var(--ink);font-size:17px}
+
+  .gauge-wrap{margin:10px auto 0;max-width:480px}
+  svg{width:100%;height:auto;display:block}
+  #needle{transition:transform .12s ease-out;transform-origin:200px 168px}
+  .gauge-labels{
+    display:flex;justify-content:space-between;max-width:480px;margin:-6px auto 0;
+    font-size:13px;font-weight:600;color:var(--muted);padding:0 6px;
+  }
+
+  .signal{max-width:480px;margin:14px auto 0;text-align:left}
+  .signal label{font-size:12.5px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+  .signal-track{height:8px;border-radius:99px;background:var(--gauge);overflow:hidden;margin-top:5px}
+  #signalBar{height:100%;width:0%;border-radius:99px;background:var(--accent);transition:width .1s linear}
+
+  #micBtn{
+    margin-top:20px;width:100%;max-width:480px;border:none;border-radius:16px;
+    background:var(--accent);color:var(--accent-ink);
+    font-size:18px;font-weight:700;padding:15px 20px;
+  }
+  #micBtn.stop{background:var(--panel2);color:var(--ink);border:1.5px solid var(--line)}
+  .hint{font-size:14px;color:var(--muted);line-height:1.5;margin:12px auto 0;max-width:480px}
+  .error{
+    display:none;margin:14px auto 0;max-width:480px;text-align:left;
+    border:1.5px solid var(--amber);border-radius:14px;padding:12px 14px;
+    font-size:14.5px;line-height:1.55;background:var(--panel2);
+  }
+  .error.show{display:block}
+  .error ol{margin:8px 0 0;padding-left:20px}
+  .error li{margin:5px 0}
+  .error p{margin:9px 0 0}
+  .error .diag{
+    font-family:"JetBrains Mono",monospace;font-size:12px;line-height:1.6;
+    color:var(--muted);margin-top:11px;word-break:break-word;
+  }
+  .error .chip-btn{margin-top:12px;background:var(--panel)}
+
+  section{margin-top:30px}
+  h2{font-size:21px;margin:0 0 6px;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:15px;line-height:1.55;margin:0 0 14px}
+  .strings{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  @media (max-width:430px){.strings{grid-template-columns:repeat(3,1fr)}}
+  .string-btn{
+    border:1.5px solid var(--line);background:var(--panel);color:var(--ink);
+    border-radius:16px;padding:12px 4px 10px;text-align:center;
+  }
+  .string-btn .s-note{font-family:"JetBrains Mono",monospace;font-weight:800;font-size:21px;display:block}
+  .string-btn .s-freq{font-size:12px;color:var(--muted);font-family:"JetBrains Mono",monospace;display:block;margin-top:2px}
+  .string-btn .s-name{font-size:12px;color:var(--muted);display:block;margin-top:3px}
+  .string-btn.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--panel))}
+  .string-btn.playing{border-color:var(--amber)}
+  .row-btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .chip-btn{
+    border:1.5px solid var(--line);background:var(--panel);color:var(--ink);
+    border-radius:99px;padding:10px 18px;font-size:15px;font-weight:600;
+  }
+  .chip-btn.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--panel))}
+
+  .steps{display:grid;gap:10px}
+  @media (min-width:560px){.steps{grid-template-columns:1fr 1fr}}
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+  .step .num{
+    font-family:"JetBrains Mono",monospace;font-weight:800;font-size:13px;
+    color:var(--accent-ink);background:var(--accent);border-radius:8px;
+    display:inline-block;padding:3px 9px;margin-bottom:9px;
+  }
+  .step h3{margin:0 0 5px;font-size:16.5px}
+  .step p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.55}
+  .needs{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .need{
+    background:var(--panel);border:1px solid var(--line);border-radius:99px;
+    padding:9px 15px;font-size:14.5px;font-weight:600;
+  }
+  footer{margin-top:30px;color:var(--muted);font-size:13.5px;line-height:1.6;text-align:center}
+</style>
+</head>
+<body>
+<main>
+
+  <div class="status">
+    <div class="dot-wrap"><span class="dot" id="statusDot"></span><span id="statusText">Mikrofon belum aktif</span></div>
+    <div class="a4" aria-label="Kalibrasi nada A4">
+      <button id="a4Down" aria-label="Turunkan A4">−</button>
+      <b>A4 = <span id="a4Val">440</span> Hz</b>
+      <button id="a4Up" aria-label="Naikkan A4">+</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="target-line" id="targetLine">Mode <b>kromatik</b> — semua nada dideteksi</div>
+    <div class="note-row idle" id="noteRow">
+      <span id="noteName">–</span><span id="noteOctave"></span>
+    </div>
+    <div class="verdict" id="verdict">Tekan tombol di bawah, lalu petik senar atau nyanyikan nada</div>
+    <div class="readout">
+      <span>Frekuensi <b id="freqVal">— Hz</b></span>
+      <span>Selisih <b id="centsVal">— sen</b></span>
+    </div>
+
+    <div class="gauge-wrap" aria-hidden="true">
+      <svg viewBox="0 0 400 196" role="img" aria-label="Jarum penunjuk selisih nada">
+        <path d="M 40 168 A 160 160 0 0 1 360 168" fill="none" stroke="var(--gauge)" stroke-width="26" stroke-linecap="round"/>
+        <path id="zoneArc" d="M 186 14 A 160 160 0 0 1 214 14" fill="none" stroke="var(--accent)" stroke-width="26" opacity=".55"/>
+        <g id="ticks"></g>
+        <g id="needle">
+          <line x1="200" y1="168" x2="200" y2="34" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="200" cy="52" r="7" fill="var(--ink)"/>
+        </g>
+        <circle cx="200" cy="168" r="13" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
+        <circle cx="200" cy="168" r="5" fill="var(--ink)"/>
+      </svg>
+      <div class="gauge-labels"><span>♭ −50 sen<br>terlalu rendah</span><span style="text-align:center">0<br>pas</span><span style="text-align:right">+50 sen ♯<br>terlalu tinggi</span></div>
+    </div>
+
+    <div class="signal">
+      <label for="signalBar">Kekuatan suara masuk</label>
+      <div class="signal-track"><div id="signalBar"></div></div>
+    </div>
+
+    <button id="micBtn">🎙&nbsp; Nyalakan mikrofon</button>
+    <div class="error" id="errorBox" role="alert"></div>
+    <p class="hint">Suara hanya diolah di perangkatmu untuk membaca nada — tidak direkam dan tidak dikirim ke mana pun. Saat pop-up izin muncul, pilih <b>Izinkan / Allow</b>.</p>
+  </div>
+
+  <section id="stringsSection">
+    <h2>Senar gitar &amp; nada acuan</h2>
+    <p class="sub">Ketuk senar untuk mendengar nada acuannya sekaligus mengunci target jarum ke senar itu. Ketuk lagi untuk melepas kunci. Urutan dari senar paling tebal (6) ke paling tipis (1).</p>
+    <div class="strings" id="strings"></div>
+    <div class="row-btns">
+      <button class="chip-btn active" id="chromaticBtn">Mode kromatik (bebas)</button>
+      <button class="chip-btn" id="stopToneBtn">■ Hentikan nada acuan</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Dari versi web ini ke aplikasi iOS</h2>
+    <p class="sub">Logika intinya sama persis dengan yang berjalan di halaman ini. Yang berubah nanti hanya bahasa dan alatnya.</p>
+    <div class="steps">
+      <div class="step"><span class="num">LANGKAH 1 · SEKARANG</span>
+        <h3>Pahami logika tuner</h3>
+        <p>Mikrofon menangkap suara → algoritma autokorelasi mencari frekuensi dasar → frekuensi diubah jadi nama nada → selisihnya dihitung dalam sen (100 sen = 1 nada setengah). Semua itu sudah bekerja di halaman ini.</p></div>
+      <div class="step"><span class="num">LANGKAH 2</span>
+        <h3>Siapkan Mac + Xcode</h3>
+        <p>Aplikasi iOS hanya bisa dibuat dengan Xcode, dan Xcode hanya berjalan di Mac. Ini kebutuhan terbesarnya — tanpa Mac, versi web seperti ini jalan keluarnya.</p></div>
+      <div class="step"><span class="num">LANGKAH 3</span>
+        <h3>Tulis ulang dengan Swift</h3>
+        <p>Di iOS, mikrofon dibaca lewat AVAudioEngine, tampilannya dibuat dengan SwiftUI. Rumus nada dan sen dari versi web tinggal dipindah apa adanya.</p></div>
+      <div class="step"><span class="num">LANGKAH 4</span>
+        <h3>Uji di iPhone, lalu rilis</h3>
+        <p>Akun Apple gratis cukup untuk memasang dan menguji di iPhone sendiri. Untuk menerbitkan ke App Store perlu Apple Developer Program berbayar.</p></div>
+    </div>
+    <h2 style="margin-top:24px">Yang dibutuhkan</h2>
+    <div class="needs">
+      <span class="need">iPhone (untuk menguji)</span>
+      <span class="need">Mac</span>
+      <span class="need">Xcode (gratis dari App Store Mac)</span>
+      <span class="need">Bahasa Swift</span>
+      <span class="need">Izin mikrofon di aplikasi</span>
+      <span class="need">Akun Apple Developer (untuk App Store)</span>
+    </div>
+  </section>
+
+  <footer>Tips menyetem: petik satu senar, biarkan bunyinya, dan putar pasak perlahan sampai jarum di tengah dan nada berubah hijau. Senar yang jauh meleset lebih mudah didekatkan dulu dengan nada acuan.</footer>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var NOTE_NAMES = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
+  var STRINGS = [
+    {label:"E", octave:2, name:"Senar 6", midi:40},
+    {label:"A", octave:2, name:"Senar 5", midi:45},
+    {label:"D", octave:3, name:"Senar 4", midi:50},
+    {label:"G", octave:3, name:"Senar 3", midi:55},
+    {label:"B", octave:3, name:"Senar 2", midi:59},
+    {label:"E", octave:4, name:"Senar 1", midi:64}
+  ];
+
+  var a4 = 440;
+  var audioCtx = null, analyser = null, micStream = null, rafId = null;
+  var targetMidi = null;         // null = kromatik
+  var toneOsc = null, toneGain = null, toneBtn = null;
+  var recentFreqs = [];
+  var lastHeardAt = 0, displayed = null;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var noteRow=$("noteRow"), noteName=$("noteName"), noteOctave=$("noteOctave"),
+      verdict=$("verdict"), freqVal=$("freqVal"), centsVal=$("centsVal"),
+      needle=$("needle"), micBtn=$("micBtn"), errorBox=$("errorBox"),
+      statusDot=$("statusDot"), statusText=$("statusText"),
+      signalBar=$("signalBar"), targetLine=$("targetLine");
+
+  function midiToFreq(m){ return a4 * Math.pow(2, (m - 69) / 12); }
+  function freqToMidiFloat(f){ return 69 + 12 * Math.log2(f / a4); }
+
+  /* ---------- gauge ticks ---------- */
+  (function buildTicks(){
+    var g = $("ticks"), ns = "http://www.w3.org/2000/svg";
+    for (var c = -50; c <= 50; c += 10){
+      var ang = (c / 50) * 90; // degrees from vertical
+      var rad = (ang - 90) * Math.PI / 180;
+      var long = (c % 50 === 0 || c === 0);
+      var r1 = long ? 138 : 146, r2 = 160;
+      var line = document.createElementNS(ns, "line");
+      line.setAttribute("x1", 200 + r1 * Math.cos(rad));
+      line.setAttribute("y1", 168 + r1 * Math.sin(rad));
+      line.setAttribute("x2", 200 + r2 * Math.cos(rad));
+      line.setAttribute("y2", 168 + r2 * Math.sin(rad));
+      line.setAttribute("stroke", c === 0 ? "var(--accent)" : "var(--tick)");
+      line.setAttribute("stroke-width", c === 0 ? 4 : 2.5);
+      line.setAttribute("stroke-linecap", "round");
+      g.appendChild(line);
+    }
+  })();
+
+  /* ---------- string buttons ---------- */
+  var stringsEl = $("strings"), stringBtns = [];
+  STRINGS.forEach(function(s, i){
+    var b = document.createElement("button");
+    b.className = "string-btn";
+    b.innerHTML = '<span class="s-note">' + s.label + s.octave + '</span>' +
+                  '<span class="s-freq">' + midiToFreq(s.midi).toFixed(1) + ' Hz</span>' +
+                  '<span class="s-name">' + s.name + '</span>';
+    b.setAttribute("aria-label", "Nada acuan " + s.label + s.octave + ", " + s.name);
+    b.addEventListener("click", function(){ onStringTap(i); });
+    stringsEl.appendChild(b);
+    stringBtns.push(b);
+  });
+
+  function refreshStringFreqs(){
+    STRINGS.forEach(function(s, i){
+      stringBtns[i].querySelector(".s-freq").textContent = midiToFreq(s.midi).toFixed(1) + " Hz";
+    });
+  }
+
+  function setTarget(midi){
+    targetMidi = midi;
+    stringBtns.forEach(function(b, i){
+      b.classList.toggle("active", midi !== null && STRINGS[i].midi === midi);
+    });
+    $("chromaticBtn").classList.toggle("active", midi === null);
+    if (midi === null){
+      targetLine.innerHTML = "Mode <b>kromatik</b> — semua nada dideteksi";
+    } else {
+      var s = STRINGS.filter(function(x){ return x.midi === midi; })[0];
+      targetLine.innerHTML = "Target terkunci: <b>" + s.label + s.octave + "</b> (" + s.name +
+        ", " + midiToFreq(midi).toFixed(1) + " Hz)";
+    }
+  }
+
+  function onStringTap(i){
+    var s = STRINGS[i];
+    if (targetMidi === s.midi){
+      setTarget(null);
+      stopTone();
+    } else {
+      setTarget(s.midi);
+      playTone(midiToFreq(s.midi), stringBtns[i]);
+    }
+  }
+  $("chromaticBtn").addEventListener("click", function(){ setTarget(null); stopTone(); });
+  $("stopToneBtn").addEventListener("click", stopTone);
+
+  /* ---------- reference tone ---------- */
+  function ensureCtx(){
+    if (!audioCtx){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playTone(freq, btn){
+    var ctx = ensureCtx();
+    if (!ctx) return;
+    stopTone();
+    toneOsc = ctx.createOscillator();
+    toneGain = ctx.createGain();
+    toneOsc.type = "triangle";
+    toneOsc.frequency.value = freq;
+    var t = ctx.currentTime;
+    toneGain.gain.setValueAtTime(0, t);
+    toneGain.gain.linearRampToValueAtTime(0.22, t + 0.03);
+    toneGain.gain.exponentialRampToValueAtTime(0.001, t + 3.2);
+    toneOsc.connect(toneGain).connect(ctx.destination);
+    toneOsc.start(t);
+    toneOsc.stop(t + 3.3);
+    toneBtn = btn;
+    if (btn) btn.classList.add("playing");
+    toneOsc.onended = function(){
+      if (btn) btn.classList.remove("playing");
+      if (toneBtn === btn) toneBtn = null;
+    };
+  }
+  function stopTone(){
+    if (toneOsc){
+      try { toneOsc.onended = null; toneOsc.stop(); } catch(e){}
+      toneOsc = null;
+    }
+    if (toneBtn){ toneBtn.classList.remove("playing"); toneBtn = null; }
+  }
+
+  /* ---------- A4 calibration ---------- */
+  function setA4(v){
+    a4 = Math.max(415, Math.min(466, v));
+    $("a4Val").textContent = a4;
+    refreshStringFreqs();
+    if (targetMidi !== null) setTarget(targetMidi);
+  }
+  $("a4Down").addEventListener("click", function(){ setA4(a4 - 1); });
+  $("a4Up").addEventListener("click", function(){ setA4(a4 + 1); });
+
+  /* ---------- pitch detection (autocorrelation) ---------- */
+  function autoCorrelate(buf, sampleRate){
+    var size = buf.length, rms = 0, i;
+    for (i = 0; i < size; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / size);
+    if (rms < 0.012) return { freq: -1, rms: rms };
+
+    var r1 = 0, r2 = size - 1, threshold = 0.2;
+    for (i = 0; i < size / 2; i++){ if (Math.abs(buf[i]) < threshold){ r1 = i; break; } }
+    for (i = 1; i < size / 2; i++){ if (Math.abs(buf[size - i]) < threshold){ r2 = size - i; break; } }
+    var trimmed = buf.slice(r1, r2), n = trimmed.length;
+    if (n < 64) return { freq: -1, rms: rms };
+
+    var corr = new Float32Array(n);
+    for (var lag = 0; lag < n; lag++){
+      var sum = 0;
+      for (i = 0; i < n - lag; i++) sum += trimmed[i] * trimmed[i + lag];
+      corr[lag] = sum;
+    }
+    var d = 0;
+    while (d < n - 1 && corr[d] > corr[d + 1]) d++;
+    var maxVal = -1, maxPos = -1;
+    for (i = d; i < n; i++){
+      if (corr[i] > maxVal){ maxVal = corr[i]; maxPos = i; }
+    }
+    if (maxPos <= 0 || corr[0] === 0) return { freq: -1, rms: rms };
+    // clarity: peak must be a decent fraction of zero-lag energy
+    if (maxVal / corr[0] < 0.35) return { freq: -1, rms: rms };
+
+    // parabolic interpolation for sub-sample accuracy
+    var shift = 0;
+    if (maxPos > 0 && maxPos < n - 1){
+      var a = corr[maxPos - 1], b = corr[maxPos], c = corr[maxPos + 1];
+      var denom = a - 2 * b + c;
+      if (denom !== 0) shift = 0.5 * (a - c) / denom;
+    }
+    var freq = sampleRate / (maxPos + shift);
+    if (freq < 50 || freq > 1600) return { freq: -1, rms: rms };
+    return { freq: freq, rms: rms };
+  }
+
+  function median(arr){
+    var s = arr.slice().sort(function(x, y){ return x - y; });
+    return s[Math.floor(s.length / 2)];
+  }
+
+  function showIdle(message){
+    noteRow.className = "note-row idle";
+    noteName.textContent = "–";
+    noteOctave.textContent = "";
+    verdict.className = "verdict";
+    verdict.textContent = message;
+    freqVal.textContent = "— Hz";
+    centsVal.textContent = "— sen";
+    needle.style.transform = "rotate(0deg)";
+    displayed = null;
+  }
+
+  function render(freq){
+    var midiFloat = freqToMidiFloat(freq);
+    var nearest = Math.round(midiFloat);
+    var refMidi = (targetMidi !== null) ? targetMidi : nearest;
+    var cents = Math.round((midiFloat - refMidi) * 100);
+    var clamped = Math.max(-50, Math.min(50, cents));
+    var name = NOTE_NAMES[((nearest % 12) + 12) % 12];
+    var octave = Math.floor(nearest / 12) - 1;
+    var inTune = Math.abs(cents) <= 5;
+
+    noteName.textContent = name;
+    noteOctave.textContent = octave;
+    noteRow.className = "note-row" + (inTune ? " intune" : "");
+    freqVal.textContent = freq.toFixed(1) + " Hz";
+    centsVal.textContent = (cents > 0 ? "+" : "") + cents + " sen";
+    needle.style.transform = "rotate(" + (clamped / 50 * 82) + "deg)";
+
+    if (inTune){
+      verdict.className = "verdict intune";
+      verdict.textContent = "✓ Pas! Nada sudah tepat";
+    } else if (cents < 0){
+      verdict.className = "verdict flat";
+      verdict.textContent = "♭ Terlalu rendah — kencangkan sedikit";
+    } else {
+      verdict.className = "verdict sharp";
+      verdict.textContent = "♯ Terlalu tinggi — kendurkan sedikit";
+    }
+    displayed = freq;
+  }
+
+  function loop(){
+    rafId = requestAnimationFrame(loop);
+    if (!analyser) return;
+    var buf = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(buf);
+    var res = autoCorrelate(buf, audioCtx.sampleRate);
+    signalBar.style.width = Math.min(100, res.rms * 320) + "%";
+
+    if (res.freq > 0){
+      lastHeardAt = performance.now();
+      recentFreqs.push(res.freq);
+      if (recentFreqs.length > 5) recentFreqs.shift();
+      // reject wild jumps (octave errors) unless they persist
+      render(median(recentFreqs));
+    } else {
+      recentFreqs.length = 0;
+      if (displayed !== null && performance.now() - lastHeardAt > 900){
+        showIdle("Petik senar atau nyanyikan nada…");
+      }
+    }
+  }
+
+  /* ---------- microphone ---------- */
+  function setMicUI(on){
+    statusDot.className = "dot" + (on ? " live" : "");
+    statusText.textContent = on ? "Mikrofon aktif — mendengarkan" : "Mikrofon belum aktif";
+    micBtn.innerHTML = on ? "■&nbsp; Matikan mikrofon" : "🎙&nbsp; Nyalakan mikrofon";
+    micBtn.classList.toggle("stop", on);
+  }
+
+  function stopMic(){
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+    if (micStream) micStream.getTracks().forEach(function(t){ t.stop(); });
+    micStream = null; analyser = null;
+    signalBar.style.width = "0%";
+    setMicUI(false);
+    showIdle("Tekan tombol di bawah, lalu petik senar atau nyanyikan nada");
+  }
+
+  /* Browser yang sedang dipakai, supaya panduan izinnya tidak salah alamat
+     (mis. pemakai Chrome di iPhone jangan disuruh membuka setelan Safari). */
+  function browserInfo(){
+    var ua = navigator.userAgent || "";
+    var ios = /iPhone|iPad|iPod/.test(ua) ||
+      (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (/CriOS/.test(ua)) return { kind: "chrome-ios", name: "Chrome di iPhone/iPad" };
+    if (/FxiOS|EdgiOS|OPiOS/.test(ua)) return { kind: "other-ios", name: "browser lain di iPhone/iPad" };
+    if (ios && /Safari/.test(ua)) return { kind: "safari-ios", name: "Safari di iPhone/iPad" };
+    if (/Android/.test(ua) && /Chrome/.test(ua)) return { kind: "chrome-android", name: "Chrome di Android" };
+    if (/Chrome|Chromium|Edg\//.test(ua)) return { kind: "chrome-desktop", name: "Chrome/Edge di komputer" };
+    if (/Firefox/.test(ua)) return { kind: "firefox", name: "Firefox" };
+    if (/Safari/.test(ua)) return { kind: "safari-desktop", name: "Safari di Mac" };
+    return { kind: "other", name: "browser ini" };
+  }
+
+  /* Halaman ini dibuka di dalam bingkai (iframe) Muse. Kalau bingkai itu
+     tidak memberi izin mikrofon, getUserMedia selalu ditolak tanpa pop-up,
+     sehijau apa pun setelan mikrofon di perangkat. */
+  function frameMicPolicy(){
+    try {
+      var pp = document.permissionsPolicy || document.featurePolicy;
+      if (pp && pp.allowsFeature) return pp.allowsFeature("microphone") ? "diizinkan" : "DIBLOKIR";
+    } catch(e){}
+    return "tidak diketahui";
+  }
+  function inFrame(){
+    try { return window.self !== window.top; } catch(e){ return true; }
+  }
+  function diagnostics(errName){
+    return "Diagnostik: " + browserInfo().name +
+      " · error: " + (errName || "-") +
+      " · di dalam bingkai: " + (inFrame() ? "ya" : "tidak") +
+      " · izin mikrofon bingkai: " + frameMicPolicy() +
+      " · konteks aman (https): " + (window.isSecureContext ? "ya" : "tidak");
+  }
+
+  function showMicError(html, errName){
+    errorBox.innerHTML = html +
+      '<div class="diag">' + diagnostics(errName) + "</div>" +
+      '<button type="button" class="chip-btn" id="fallbackBtn">Pakai nada acuan senar saja ↓</button>';
+    errorBox.className = "error show";
+  }
+  errorBox.addEventListener("click", function(ev){
+    if (ev.target && ev.target.id === "fallbackBtn"){
+      var sec = $("stringsSection");
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+
+  function deniedMessage(){
+    var kind = browserInfo().kind;
+    if (frameMicPolicy() === "DIBLOKIR"){
+      return "<b>Bingkai halaman ini memblokir mikrofon.</b>" +
+        "<p>Tuner ini dibuka di dalam bingkai Muse, dan bingkai itu tidak memberi izin mikrofon ke halaman ini — jadi pop-up izin tidak akan pernah muncul, dan mengubah setelan mikrofon di perangkat tidak akan mengubah apa pun. Ini bukan kesalahan setelanmu.</p>" +
+        "<p>Kirim tangkapan layar kotak ini supaya penyebabnya bisa ditindaklanjuti. Sambil menunggu, menyetem tetap bisa dengan nada acuan senar di bawah: dengarkan nadanya, lalu samakan bunyi senarmu.</p>";
+    }
+    if (kind === "chrome-ios" || kind === "other-ios"){
+      return "<b>Izin mikrofon ditolak di " + browserInfo().name + ".</b> Coba urut dari atas:" +
+        "<ol>" +
+        "<li>Pengaturan iPhone → <b>Privasi &amp; Keamanan → Mikrofon</b> → pastikan <b>Chrome</b> hijau menyala.</li>" +
+        "<li>Tutup Chrome sepenuhnya: geser ke atas dari bawah layar, lalu geser kartu Chrome ke atas sampai hilang. Buka Chrome lagi dan muat ulang halaman ini.</li>" +
+        "<li>Tekan <b>Nyalakan mikrofon</b>, lalu pilih <b>Izinkan / Allow</b> saat pop-up izin muncul.</li>" +
+        "</ol>" +
+        "<p>Kalau pop-up izin tidak pernah muncul sama sekali, izinnya terhalang bingkai halaman Muse tempat tuner ini dibuka, bukan oleh setelan Chrome-mu. Kirim tangkapan layar kotak ini — baris diagnostik di bawah menunjukkan penyebabnya.</p>";
+    }
+    if (kind === "safari-ios"){
+      return "<b>Izin mikrofon ditolak di Safari.</b> Coba urut dari atas:" +
+        "<ol>" +
+        "<li>Pengaturan iPhone → <b>Safari → Mikrofon</b> → pilih <b>Izinkan</b>.</li>" +
+        "<li>Pengaturan iPhone → <b>Privasi &amp; Keamanan → Mikrofon</b> → pastikan <b>Safari</b> hijau menyala.</li>" +
+        "<li>Muat ulang halaman ini, tekan <b>Nyalakan mikrofon</b>, lalu pilih <b>Izinkan</b> saat pop-up muncul.</li>" +
+        "</ol>" +
+        "<p>Kalau pop-up izin tidak pernah muncul sama sekali, izinnya terhalang bingkai halaman Muse tempat tuner ini dibuka. Kirim tangkapan layar kotak ini — baris diagnostik di bawah menunjukkan penyebabnya.</p>";
+    }
+    if (kind === "chrome-desktop" || kind === "chrome-android"){
+      return "<b>Izin mikrofon ditolak.</b> Klik ikon setelan/gembok di kolom alamat → <b>Setelan situs → Mikrofon → Izinkan</b>, lalu muat ulang halaman ini dan tekan tombolnya lagi." +
+        "<p>Kalau pop-up izin tidak pernah muncul, izinnya bisa terhalang bingkai halaman Muse tempat tuner ini dibuka — baris diagnostik di bawah menunjukkan penyebabnya.</p>";
+    }
+    return "<b>Izin mikrofon ditolak.</b> Izinkan mikrofon untuk situs ini di setelan browsermu, muat ulang halaman ini, lalu tekan tombolnya lagi." +
+      "<p>Kalau pop-up izin tidak pernah muncul, izinnya bisa terhalang bingkai halaman Muse tempat tuner ini dibuka — baris diagnostik di bawah menunjukkan penyebabnya.</p>";
+  }
+
+  function startMic(){
+    errorBox.className = "error";
+    errorBox.textContent = "";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      showMicError("<b>Mikrofon tidak tersedia di " + browserInfo().name + " untuk halaman ini.</b>" +
+        "<p>Biasanya karena halaman tidak dibuka lewat https, atau bingkai halaman Muse memblokirnya. Nada acuan senar di bawah tetap bisa dipakai untuk menyetem dengan telinga.</p>",
+        "mediaDevices tidak ada");
+      return;
+    }
+    var ctx = ensureCtx();
+    if (!ctx){
+      showMicError("<b>Audio tidak didukung browser ini.</b> Coba Chrome atau Safari versi terbaru.", "AudioContext tidak ada");
+      return;
+    }
+    micBtn.disabled = true;
+    micBtn.textContent = "Meminta izin mikrofon…";
+    /* Permintaan paling sederhana: {audio:true}. Batasan rinci
+       (echoCancellation/noiseSuppression/autoGainControl) bisa ditolak
+       WebKit di Chrome iPhone, dan tidak dibutuhkan untuk membaca nada. */
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
+      micStream = stream;
+      /* Kalau didukung, matikan pengolahan suara supaya nada terbaca mentah.
+         Gagal pun tidak apa-apa, tuner tetap jalan. */
+      try {
+        var track = stream.getAudioTracks()[0];
+        if (track && track.applyConstraints){
+          var p = track.applyConstraints({
+            echoCancellation: false, noiseSuppression: false, autoGainControl: false
+          });
+          if (p && p.catch) p.catch(function(){});
+        }
+      } catch(e){}
+      var source = ctx.createMediaStreamSource(stream);
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 4096;
+      source.connect(analyser);
+      micBtn.disabled = false;
+      setMicUI(true);
+      showIdle("Petik senar atau nyanyikan nada…");
+      loop();
+    }).catch(function(err){
+      micBtn.disabled = false;
+      setMicUI(false);
+      var name = err && err.name ? err.name : "kesalahan tak dikenal";
+      if (name === "NotAllowedError" || name === "SecurityError"){
+        showMicError(deniedMessage(), name);
+      } else if (name === "NotFoundError" || name === "OverconstrainedError"){
+        showMicError("<b>Tidak ada mikrofon terdeteksi</b> di perangkat ini. Nada acuan senar di bawah tetap bisa dipakai.", name);
+      } else if (name === "NotReadableError"){
+        showMicError("<b>Mikrofon sedang dipakai aplikasi lain.</b> Tutup aplikasi yang sedang memakai mikrofon (mis. panggilan atau perekam), lalu tekan tombolnya lagi.", name);
+      } else {
+        showMicError("<b>Mikrofon gagal dinyalakan.</b> Coba muat ulang halaman ini, lalu tekan tombolnya lagi. Nada acuan senar di bawah tetap bisa dipakai.", name);
+      }
+    });
+  }
+
+  micBtn.addEventListener("click", function(){
+    if (micStream) stopMic(); else startMic();
+  });
+
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden) stopTone();
+  });
+})();
+</script>
+</body>
+</html>
