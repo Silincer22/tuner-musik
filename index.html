@@ -393,9 +393,16 @@
     var size = buf.length, rms = 0, i, tau;
     for (i = 0; i < size; i++) rms += buf[i] * buf[i];
     rms = Math.sqrt(rms / size);
-    if (rms < 0.0025) return { freq: -1, rms: rms };
+    if (rms < 0.0015) return { freq: -1, rms: rms };
+    /* Turunkan sample rate separuh: jendela waktu tetap panjang untuk
+       senar bass E1 41 Hz, hitungan YIN jauh lebih ringan. */
+    if (sampleRate > 30000){
+      var half = new Float32Array(Math.floor(size / 2));
+      for (i = 0; i < half.length; i++) half[i] = (buf[2 * i] + buf[2 * i + 1]) / 2;
+      buf = half; size = half.length; sampleRate = sampleRate / 2;
+    }
 
-    var maxTau = Math.min(Math.floor(sampleRate / 55), Math.floor(size / 2));
+    var maxTau = Math.min(Math.floor(sampleRate / 30), Math.floor(size / 2));
     var minTau = Math.floor(sampleRate / 1200);
     var yin = new Float32Array(maxTau + 1);
     var runningSum = 0;
@@ -433,7 +440,7 @@
       if (denom !== 0) shift = 0.5 * (a - c) / denom;
     }
     var freq = sampleRate / (bestTau + shift);
-    if (freq < 50 || freq > 1600) return { freq: -1, rms: rms };
+    if (freq < 30 || freq > 1600) return { freq: -1, rms: rms };
     return { freq: freq, rms: rms };
   }
 
@@ -670,9 +677,9 @@
       if (ctx.state === "suspended") ctx.resume();
       var source = ctx.createMediaStreamSource(stream);
       var boost = ctx.createGain();
-      boost.gain.value = 1.5;
+      boost.gain.value = 2.5;
       analyser = ctx.createAnalyser();
-      analyser.fftSize = 2048;
+      analyser.fftSize = 4096;
       analyser.smoothingTimeConstant = 0;
       source.connect(boost);
       boost.connect(analyser);
