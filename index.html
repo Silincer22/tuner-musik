@@ -210,7 +210,7 @@
     box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
     padding:22px 18px 20px;text-align:center;
   }
-  .bpm-num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:800;font-size:clamp(64px,18vw,92px);line-height:1;width:2.4em;text-align:center;background:transparent;border:none;outline:none;-moz-appearance:textfield;appearance:textfield;
+  .bpm-num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:800;font-size:clamp(64px,18vw,92px);line-height:1;width:3.1em;text-align:center;padding:0;margin:0 auto;display:block;background:transparent;border:none;outline:none;-moz-appearance:textfield;appearance:textfield;
     background:linear-gradient(180deg,#fff,#b9ccff);-webkit-background-clip:text;background-clip:text;color:transparent}
   .bpm-label{color:var(--muted);font-weight:700;letter-spacing:.22em;font-size:13px;margin-top:2px}
   .beat-dots{display:flex;justify-content:center;gap:12px;margin:18px 0 6px;min-height:22px}
@@ -324,11 +324,18 @@
     <div class="metro">
       <div class="bpm-row">
         <button id="bpmDown" aria-label="Tempo turun">−</button>
-        <div><input class="bpm-num" id="bpmNum" type="number" inputmode="numeric" min="40" max="208" value="90" aria-label="Ketik tempo BPM"><div class="bpm-label">BPM</div></div>
+        <div><input class="bpm-num" id="bpmNum" type="number" inputmode="numeric" min="20" max="300" value="90" aria-label="Ketik tempo BPM"><div class="bpm-label">BPM</div></div>
         <button id="bpmUp" aria-label="Tempo naik">+</button>
       </div>
       <div class="beat-dots" id="beatDots"></div>
-      <input type="range" id="bpmSlider" min="40" max="208" value="90" aria-label="Tempo BPM">
+      <input type="range" id="bpmSlider" min="20" max="300" value="90" aria-label="Tempo BPM">
+      <div class="beats-row" id="presetRow">
+        <button class="chip-btn" data-bpm="60">60</button>
+        <button class="chip-btn" data-bpm="90">90</button>
+        <button class="chip-btn" data-bpm="120">120</button>
+        <button class="chip-btn" data-bpm="160">160</button>
+        <button class="chip-btn" data-bpm="200">200</button>
+      </div>
       <div class="beats-row" id="beatsRow">
         <button class="chip-btn" data-beats="2">2/4</button>
         <button class="chip-btn" data-beats="3">3/4</button>
@@ -929,7 +936,7 @@
     }
   }
   function setBpm(v){
-    bpm = Math.max(40, Math.min(208, Math.round(v)));
+    bpm = Math.max(20, Math.min(300, Math.round(v)));
     if (document.activeElement !== bpmNum) bpmNum.value = bpm;
     bpmSlider.value = bpm;
     saveSettings();
@@ -1015,6 +1022,10 @@
     for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("active", btns[i] === b);
     currentBeat = 0;
     drawDots();
+  });
+  $("presetRow").addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest("[data-bpm]") : null;
+    if (b) setBpm(Number(b.getAttribute("data-bpm")));
   });
   $("subdivRow").addEventListener("click", function(ev){
     var b = ev.target.closest ? ev.target.closest("[data-sub]") : null;
